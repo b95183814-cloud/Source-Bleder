@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Web Filmmaker Studio (Beta)</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/TransformControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+    
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #1a1a1a;
+            color: #cccccc;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        /* Menu Superior */
+        header {
+            background-color: #2d2d2d;
+            padding: 5px 15px;
+            font-size: 13px;
+            border-bottom: 1px solid #3d3d3d;
+        }
+
+        /* Área Principal */
+        .main-container {
+            display: flex;
+            flex: 1;
+            height: calc(100vh - 120px);
+        }
+
+        /* Painel Esquerdo (Controles e Importação) */
+        .left-panel {
+            width: 250px;
+            background-color: #222222;
+            border-right: 1px solid #3d3d3d;
+            padding: 15px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .panel-title {
+            font-size: 12px;
+            font-weight: bold;
+            text-transform: uppercase;
+            color: #888;
+            margin-bottom: 10px;
+        }
+
+        .btn {
+            background-color: #3a3a3a;
+            color: white;
+            border: 1px solid #555;
+            padding: 8px 12px;
+            cursor: pointer;
+            border-radius: 4px;
+            font-size: 13px;
+            width: 100%;
+            text-align: center;
+        }
+
+        .btn:hover {
+            background-color: #4a4a4a;
+        }
+
+        .btn.active {
+            background-color: #007acc;
+            border-color: #0098ff;
+        }
+
+        /* Área do Viewer 3D */
+        .viewport-container {
+            flex: 1;
+            position: relative;
+            background-color: #050505;
+        }
+
+        #canvas3d {
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Barra de ferramentas flutuante sobre o 3D */
+        .transform-toolbar {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            display: flex;
+            gap: 5px;
+            background: rgba(0,0,0,0.7);
+            padding: 5px;
+            border-radius: 4px;
+        }
+
+        .tool-btn {
+            background: #333;
+            color: white;
+            border: none;
+            padding: 5px 10px;
+            cursor: pointer;
+            font-size: 12px;
+        }
+
+        .tool-btn:hover { background: #444; }
+        .tool-btn.active { background: #007acc; }
+
+        /* Linha do Tempo (Inferior) */
+        .timeline-container {
+            height: 110px;
+            background-color: #222222;
+            border-top: 1px solid #3d3d3d;
+            display: flex;
+            flex-direction: column;
+            padding: 10px;
+        }
+
+        .timeline-controls {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            margin-bottom: 10px;
+        }
+
+        .time-display {
+            font-family: monospace;
+            background-color: #111;
+            padding: 3px 8px;
+            border-radius: 3px;
+            color: #00ff00;
+        }
+
+        .timeline-track {
+            position: relative;
+            background-color: #151515;
+            height: 40px;
+            border: 1px solid #333;
+            border-radius: 4px;
+        }
+
+        .timeline-slider {
+            -webkit-appearance: none;
+            width: 100%;
+            height: 100%;
+            background: transparent;
+            position: absolute;
+            top: 0;
+            left: 0;
+            cursor: pointer;
+        }
+
+        .timeline-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 40px;
+            width: 4px;
+            background: #ff0000;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        File &nbsp;&nbsp; Edit &nbsp;&nbsp; Windows &nbsp;&nbsp; View &nbsp;&nbsp; Help &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; <span style="color: #666;">Source Filmmaker Web Clone (v0.1)</span>
+    </header>
+
+    <div class="main-container">
+        <div class="left-panel">
+            <div>
+                <div class="panel-title">Modelos</div>
+                <label class="btn" style="display: block; text-align: center;">
+                    Importar .GLTF / .GLB
+                    <input type="file" id="fileInput" accept=".gltf,.glb" style="display: none;">
+                </label>
+                <p style="font-size: 11px; color:#666; margin-top: 5px; text-align: center;">Baixe modelos em formato .glb/.gltf de sites como Sketchfab para testar.</p>
+            </div>
+
+            <div>
+                <div class="panel-title">Animação</div>
+                <button class="btn" id="keyframeBtn">Inserir Keyframe (Chave)</button>
+            </div>
+            
+            <div style="margin-top: auto; font-size: 11px; color: #555;">
+                <p>Botão Esquerdo: Rotacionar Câmera</p>
+                <p>Botão Direito / Shift: Mover Câmera</p>
+                <p>Scroll: Zoom</p>
+            </div>
+        </div>
+
+        <div class="viewport-container">
+            <div class="transform-toolbar">
+                <button class="tool-btn active" id="toolMove">Mover (W)</button>
+                <button class="tool-btn" id="toolRotate">Rodar (E)</button>
+                <button class="tool-btn" id="toolScale">Esticar (R)</button>
+            </div>
+            <div id="canvas3d"></div>
+        </div>
+    </div>
+
+    <div class="timeline-container">
+        <div class="timeline-controls">
+            <button class="btn" id="playBtn" style="width: auto; padding: 4px 15px;">PLAY</button>
+            <div class="time-display" id="timeDisplay">00:00:00.000</div>
+            <span style="font-size: 12px; color: #666;">Use os gizmos na tela para modificar o boneco.</span>
+        </div>
+        <div class="timeline-track">
+            <input type="range" class="timeline-slider" id="timeSlider" min="0" max="100" value="0">
+        </div>
+    </div>
+
+    <script>
+        // --- CONFIGURAÇÃO DO CENÁRIO THREE.JS ---
+        const container = document.getElementById('canvas3d');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x1e1e1e);
+
+        // Câmera
+        const camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.1, 100);
+        camera.position.set(0, 3, 7);
+
+        // Renderizador
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(container.clientWidth, container.clientHeight);
+        container.appendChild(renderer.domElement);
+
+        // Iluminação
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+        scene.add(ambientLight);
+        const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+        dirLight.position.set(5, 10, 7);
+        scene.add(dirLight);
+
+        // Chão de Grid (Estilo Engine de desenvolvimento)
+        const gridHelper = new THREE.GridHelper(20, 20, 0x444444, 0x222222);
+        gridHelper.position.y = 0;
+        scene.add(gridHelper);
+
+        // Controles de Câmera
+        const orbit = new THREE.OrbitControls(camera, renderer.domElement);
+        orbit.target.set(0, 1, 0);
+        orbit.update();
+
+        // Controles de Transformação (Gizmo de Mover/Rodar/Esticar)
+        const transformControls = new THREE.TransformControls(camera, renderer.domElement);
+        transformControls.addEventListener('change', () => renderer.render(scene, camera));
+        transformControls.addEventListener('dragging-changed', (event) => {
+            orbit.enabled = !event.value; // Desativa órbita ao arrastar o boneco
+        });
+        scene.add(transformControls);
+
+        // --- BONECO PADRÃO (Caso não importe nenhum de início) ---
+        let currentModel = null;
+        
+        function createDummyCharacter() {
+            const group = new THREE.Group();
+            // Corpo
+            const bodyGeo = new THREE.CylinderGeometry(0.4, 0.2, 1.2, 8);
+            const mat = new THREE.MeshLambertMaterial({ color: 0x007acc });
+            const body = new THREE.Mesh(bodyGeo, mat);
+            body.position.y = 1.1;
+            group.add(body);
+            // Cabeça
+            const headGeo = new THREE.SphereGeometry(0.3, 16, 16);
+            const head = new THREE.Mesh(headGeo, mat);
+            head.position.y = 1.9;
+            group.add(head);
+
+            scene.add(group);
+            currentModel = group;
+            transformControls.attach(currentModel);
+        }
+        createDummyCharacter();
+
+        // --- IMPORTAÇÃO DE MODELOS DO SEU PC / SITES ---
+        const loader = new THREE.GLTFLoader();
+        document.getElementById('fileInput').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            
+            const reader = new FileReader();
+            reader.onload = function(event) {
+                const contents = event.target.result;
+                loader.parse(contents, '', function(gltf) {
+                    if (currentModel) scene.remove(currentModel);
+                    
+                    currentModel = gltf.scene;
+                    // Centralizar e ajustar tamanho básico
+                    currentModel.position.set(0,0,0);
+                    scene.add(currentModel);
+                    transformControls.attach(currentModel);
+                }, function(error) {
+                    alert("Erro ao carregar o modelo 3D. Certifique-se de que é um arquivo .gltf ou .glb válido.");
+                });
+            };
+            reader.readAsArrayBuffer(file);
+        });
+
+        // --- ALTERNAR FERRAMENTAS (MOVER, RODAR, ESTICAR) ---
+        const btnMove = document.getElementById('toolMove');
+        const btnRotate = document.getElementById('toolRotate');
+        const btnScale = document.getElementById('toolScale');
+
+        function setMode(mode, activeBtn) {
+            transformControls.setMode(mode);
+            [btnMove, btnRotate, btnScale].forEach(b => b.classList.remove('active'));
+            activeBtn.classList.add('active');
+        }
+
+        btnMove.addEventListener('click', () => setMode('translate', btnMove));
+        btnRotate.addEventListener('click', () => setMode('rotate', btnRotate));
+        btnScale.addEventListener('click', () => setMode('scale', btnScale));
+
+        // Atalhos de teclado (W, E, R) igual aos programas profissionais
+        window.addEventListener('keydown', function(e) {
+            if (e.key === 'w' || e.key === 'W') setMode('translate', btnMove);
+            if (e.key === 'e' || e.key === 'E') setMode('rotate', btnRotate);
+            if (e.key === 'r' || e.key === 'R') setMode('scale', btnScale);
+        });
+
+        // --- SISTEMA DE ANIMAÇÃO (KEYFRAMES) ---
+        let keyframes = []; // Guarda o tempo e as transformações do personagem
+        const timeSlider = document.getElementById('timeSlider');
+        const timeDisplay = document.getElementById('timeDisplay');
+        const playBtn = document.getElementById('playBtn');
+        let isPlaying = false;
+
+        // Atualiza o relógio na tela conforme arrasta a barra
+        timeSlider.addEventListener('input', () => {
+            updateTimeDisplay(timeSlider.value);
+            applyAnimationAtTime(parseInt(timeSlider.value));
+        });
+
+        function updateTimeDisplay(frame) {
+            let ms = frame * 33; // simulando 30fps aproximado
+            let seconds = Math.floor(ms / 1000);
+            let displayMs = ms % 1000;
+            timeDisplay.innerText = `00:00:${seconds.toString().padStart(2, '0')}.${displayMs.toString().padStart(3, '0')}`;
+        }
+
+        // Salvar posição/rotação/escala atual no frame selecionado
+        document.getElementById('keyframeBtn').addEventListener('click', () => {
+            if (!currentModel) return;
+
+            const currentFrame = parseInt(timeSlider.value);
+            
+            // Remove se já houver registro desse frame para não duplicar
+            keyframes = keyframes.filter(kf => kf.frame !== currentFrame);
+
+            // Adiciona as propriedades atuais do boneco
+            keyframes.push({
+                frame: currentFrame,
+                position: currentModel.position.clone(),
+                rotation: currentModel.rotation.clone(),
+                scale: currentModel.scale.clone()
+            });
+
+            // Organiza os frames por ordem de tempo
+            keyframes.sort((a, b) => a.frame - b.frame);
+            alert(`Keyframe salvo no frame ${currentFrame}!`);
+        });
+
+        // Função que calcula a interpolação suave entre os frames salvos (Animação)
+        function applyAnimationAtTime(currentFrame) {
+            if (keyframes.length === 0 || !currentModel || isPlaying === false && transformControls.dragging) return;
+
+            // Achar entre quais frames salvos o tempo atual se encontra
+            let prev = null;
+            let next = null;
+
+            for (let i = 0; i < keyframes.length; i++) {
+                if (keyframes[i].frame <= currentFrame) prev = keyframes[i];
+                if (keyframes[i].frame > currentFrame && !next) {
+                    next = keyframes[i];
+                    break;
+                }
+            }
+
+            if (prev && !next) {
+                // Depois do último frame salvo, mantém a posição fixa dele
+                currentModel.position.copy(prev.position);
+                currentModel.rotation.copy(prev.rotation);
+                currentModel.scale.copy(prev.scale);
+            } else if (prev && next) {
+                // Interpolação (Suavização matemática do movimento entre o ponto A e B)
+                let totalFrames = next.frame - prev.frame;
+                let progress = (currentFrame - prev.frame) / totalFrames;
+
+                currentModel.position.lerpVectors(prev.position, next.position, progress);
+                
+                // Transição suave de rotação (Slerp)
+                let qPrev = new THREE.Quaternion().setFromEuler(prev.rotation);
+                let qNext = new THREE.Quaternion().setFromEuler(next.rotation);
+                qPrev.slerp(qNext, progress);
+                currentModel.rotation.setFromQuaternion(qPrev);
+
+                currentModel.scale.lerpVectors(prev.scale, next.scale, progress);
+            }
+        }
+
+        // Botão de Play / Pause
+        playBtn.addEventListener('click', () => {
+            isPlaying = !isPlaying;
+            playBtn.innerText = isPlaying ? "PAUSE" : "PLAY";
+            if (isPlaying) {
+                transformControls.detach(); // Esconde as setas azuis/vermelhas ao dar Play
+            } else {
+                if (currentModel) transformControls.attach(currentModel);
+            }
+        });
+
+        // --- LOOP DE RENDERIZAÇÃO ---
+        const clock = new THREE.Clock();
+        let frameAccumulator = 0;
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            if (isPlaying) {
+                frameAccumulator += clock.getDelta();
+                if (frameAccumulator >= 0.04) { // Controla a velocidade da timeline
+                    let nextFrame = parseInt(timeSlider.value) + 1;
+                    if (nextFrame > 100) nextFrame = 0; // Dá loop na animação ao chegar no fim
+                    timeSlider.value = nextFrame;
+                    updateTimeDisplay(nextFrame);
+                    applyAnimationAtTime(nextFrame);
+                    frameAccumulator = 0;
+                }
+            } else {
+                clock.getDelta(); // Limpa o delta quando pausado
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        // Ajustar tamanho caso redimensione a janela do navegador
+        window.addEventListener('resize', () => {
+            camera.aspect = container.clientWidth / container.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth, container.clientHeight);
+        });
+
+        animate();
+    </script>
+</body>
+</html>
